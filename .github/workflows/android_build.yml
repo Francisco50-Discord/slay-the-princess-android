@@ -117,6 +117,11 @@ jobs:
           sed -i 's/^    def small():/    def small_disabled():/' android-project/game/gui.rpy
           find android-project/game/tl -name '*.rpyc' -delete
           rm -f android-project/game/gui.rpyc
+          # El canal mm_movie del video del menú se registró sin
+          # movie=True y Ren'Py descartaba el video (menú negro).
+          sed -i 's/register_channel("mm_movie", mixer="music", loop=True)/register_channel("mm_movie", mixer="music", loop=True, movie=True, buffer_queue=False)/' android-project/game/save_compat.rpy
+          grep -q 'movie=True' android-project/game/save_compat.rpy
+          rm -f android-project/game/save_compat.rpyc
 
       - name: Generate Android icons and presplash from the game icon
         run: |
