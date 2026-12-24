@@ -36,7 +36,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download Proyecto \
+          gh release download proyecto \
             --repo "$GITHUB_REPOSITORY" \
             --pattern 'Slay-the-Princess-proyecto-android.zip' \
             --dir .
@@ -87,9 +87,14 @@ jobs:
           ls -lh android-project/android-icon_*.png android-project/android-presplash.jpg
 
       - name: Create keystore
-        run: base64 -d <<<"$ANDROID_KEYSTORE" >android.keystore
         env:
-          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          keytool -genkeypair -keystore android.keystore -alias android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" \
+            -dname "CN=Pankugames, O=Pankugames, C=MX"
+          ls -lh android.keystore
 
       - name: Install Ren'Py with Android support
         uses: Ayowel/renpy-setup-action@v3
@@ -101,7 +106,7 @@ jobs:
           android_properties: |
             key.alias=android
             key.store.password=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-            key.alias.password=${{ secrets.ANDROID_ALIAS_PASSWORD }}
+            key.alias.password=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
             key.store=${{ github.workspace }}/android.keystore
 
       - name: Build APK
@@ -122,5 +127,7 @@ jobs:
         with:
           tag_name: apk-build-${{ github.run_number }}
           name: Slay the Princess APK (build ${{ github.run_number }})
-          files: target/*.apk
+          files: |
+            target/*.apk
+            android.keystore
           fail_on_unmatched_files: true
