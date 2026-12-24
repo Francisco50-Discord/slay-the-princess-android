@@ -1,12 +1,12 @@
 name: Build android distribution
 
 # Compila el APK en GitHub Actions. El juego NO vive en el repo:
-# se descarga desde el asset de la release con tag "proyecto"
+# se descarga desde el asset de la release con tag "Proyecto"
 # (Slay-the-Princess-proyecto-android.zip) y se compila en el runner.
 # Requisitos previos (ver README):
-#   - Release "proyecto" con el zip como asset.
-#   - Secrets: ANDROID_KEYSTORE, ANDROID_KEYSTORE_PASSWORD,
-#     ANDROID_ALIAS_PASSWORD.
+#   - Release "Proyecto" con el zip como asset.
+#   - Release "apk-build-8" con android.keystore como asset.
+#   - Secret: ANDROID_KEYSTORE_PASSWORD (store y alias).
 
 on:
   workflow_dispatch:
@@ -58,7 +58,7 @@ jobs:
           # El zip es anterior a la configuración Android: se sobrepone
           # la del repo en la raíz del proyecto.
           cp .android.json android-project/.android.json
-          printf '\ndefine config.defer_tl_scripts = True\n' >> android-project/game/options.rpy
+          grep -q 'config.defer_tl_scripts' android-project/game/options.rpy || printf '\ndefine config.defer_tl_scripts = True\n' >> android-project/game/options.rpy
           rm -f android-project/game/options.rpyc
           ls -la android-project/
 
@@ -73,6 +73,21 @@ jobs:
           root=sys.argv[1]
           hdr=re.compile(r'^translate (\S+) (\S+):\s*$')
           idre=re.compile(r'^(.*)_([0-9a-f]{8})(_\d+)?$')
+          # Identificadores explicitos (clausula `id etiqueta_hash` en el
+          # fuente): Ren'Py los usa tal cual, NO se recalculan. Recalcularlos
+          # rompia 118 lineas por idioma (quedaban huerfanas y en ingles).
+          # Se escanean las fuentes fuera de tl/ y esas cabeceras no se tocan
+          # (el contador de sufijos se sigue incrementando igual que antes,
+          # para que el resto de identificadores no cambie).
+          explicit=set()
+          idpat=re.compile(r'\bid\s+([A-Za-z_]\w*_[0-9a-f]{8}(?:_\d+)?)\b')
+          for dp,dn,fns in os.walk(root):
+              if os.path.relpath(dp,root).split(os.sep)[0]=='tl':
+                  dn[:]=[]; continue
+              for fn in fns:
+                  if fn.endswith('.rpy'):
+                      explicit.update(idpat.findall(open(os.path.join(dp,fn),encoding='utf-8-sig',errors='ignore').read()))
+          print('identificadores explicitos en el fuente:',len(explicit))
           for lang in sorted(os.listdir(os.path.join(root,'tl'))):
               counters={}
               files=[]
@@ -104,6 +119,7 @@ jobs:
                       base=f"{label}_{digest}"
                       n=counters.get(base,0); counters[base]=n+1
                       newid=base if n==0 else f"{base}_{n}"
+                      if oldid in explicit: newid=oldid
                       if newid!=oldid: changed+=1
                       out.append(f"translate {langname} {newid}:")
                       out.extend(block); i=j
@@ -115,12 +131,16 @@ jobs:
           # y rompe esta GUI personalizada (opciones y diálogo recortados).
           # Ren'Py sigue escalando solo 1920x1080 con barras laterales.
           sed -i 's/^    def small():/    def small_disabled():/' android-project/game/gui.rpy
+          grep -q 'def small_disabled():' android-project/game/gui.rpy
           find android-project/game/tl -name '*.rpyc' -delete
           rm -f android-project/game/gui.rpyc
-          # El canal mm_movie del video del menú se registró sin
-          # movie=True y Ren'Py descartaba el video (menú negro).
-          sed -i 's/register_channel("mm_movie", mixer="music", loop=True)/register_channel("mm_movie", mixer="music", loop=True, movie=True, buffer_queue=False)/' android-project/game/save_compat.rpy
-          grep -q 'movie=True' android-project/game/save_compat.rpy
+          # El canal mm_movie del video del menú debe registrarse
+          # como los canales Movie automáticos de Ren'Py: sin
+          # movie=True se descarta el video (menú negro), y con
+          # framedrop por defecto podía saltar fotogramas si el
+          # decodificador VP9 del teléfono se atrasaba.
+          sed -i 's|.*register_channel("mm_movie".*|    renpy.music.register_channel("mm_movie", mixer="music", loop=True, stop_on_mute=False, movie=True, framedrop=False, yuv_acceptable=True)|' android-project/game/save_compat.rpy
+          grep -Eq 'register_channel\("mm_movie".*movie=True.*framedrop=False.*yuv_acceptable=True' android-project/game/save_compat.rpy
           rm -f android-project/game/save_compat.rpyc
 
       - name: Generate Android icons and presplash from the game icon
