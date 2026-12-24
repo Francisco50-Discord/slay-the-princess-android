@@ -41,6 +41,6 @@ La compilación se hace con Ren'Py 8.6.2 y GitHub Actions.
 ## Créditos
 
 - **Slay the Princess** es obra de [Black Tabby Games](https://www.blacktabbygames.com/). Todos los derechos del juego, su arte, música y voces pertenecen a sus autores.
-- Traducción al español y port a Android: **Pankugames** (Francisco).
+- Traducción al español y port a Android: **Pankugames** y (Francisco).
 
 Este es un proyecto de fans, sin afiliación con Black Tabby Games. Si te gusta el juego, apóyalo comprando la versión original.
