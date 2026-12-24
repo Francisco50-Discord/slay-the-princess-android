@@ -37,7 +37,7 @@ jobs:
           df -h /
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
             /opt/hostedtoolcache/CodeQL /usr/local/share/boost \
-            "$AGENT_TOOLSDIRECTORY" 2>/dev/null || true
+            /usr/share/swift /usr/local/.ghcup 2>/dev/null || true
           df -h /
 
       - name: Download project zip from release "proyecto"
