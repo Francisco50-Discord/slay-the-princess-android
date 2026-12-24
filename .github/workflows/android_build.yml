@@ -36,7 +36,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download proyecto \
+          gh release download Proyecto \
             --repo "$GITHUB_REPOSITORY" \
             --pattern 'Slay-the-Princess-proyecto-android.zip' \
             --dir .
