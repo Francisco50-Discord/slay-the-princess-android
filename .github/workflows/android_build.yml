@@ -62,6 +62,62 @@ jobs:
           rm -f android-project/game/options.rpyc
           ls -la android-project/
 
+      - name: Fix translation identifiers and phone GUI variant
+        run: |
+          # Los identificadores translate se generaron con Ren'Py antiguo
+          # incluyendo la línea voice .flac en el hash; Ren'Py 8.6.2 solo
+          # considera el diálogo, así que los bloques quedaban huérfanos y
+          # el diálogo salía en inglés. Se recalculan los identificadores.
+          python3 - android-project/game <<'PYEOF'
+          import os, re, hashlib, sys
+          root=sys.argv[1]
+          hdr=re.compile(r'^translate (\S+) (\S+):\s*$')
+          idre=re.compile(r'^(.*)_([0-9a-f]{8})(_\d+)?$')
+          for lang in sorted(os.listdir(os.path.join(root,'tl'))):
+              counters={}
+              files=[]
+              for dp,_,fns in os.walk(os.path.join(root,'tl',lang)):
+                  for fn in fns:
+                      if fn.endswith('.rpy'): files.append(os.path.join(dp,fn))
+              for path in sorted(files):
+                  lines=open(path,encoding='utf-8-sig').read().splitlines()
+                  out=[]; i=0; changed=0
+                  while i<len(lines):
+                      m=hdr.match(lines[i])
+                      if not m or m.group(2)=='strings':
+                          out.append(lines[i]); i+=1; continue
+                      langname,oldid=m.groups()
+                      # collect block until next non-indented non-empty
+                      j=i+1; block=[]
+                      while j<len(lines) and (lines[j].startswith(' ') or lines[j].strip()==''):
+                          block.append(lines[j]); j+=1
+                      comments=[re.sub(r'^\s+#\s?','',l) for l in block if re.match(r'^\s+#\s',l) and not re.match(r'^\s+# game/',l)]
+                      # say lines: quoted dialogue, heuristic: contains ' "' or starts with quote/extend
+                      KW={'voice','play','queue','stop','show','scene','hide','with','pause','window','nvl','menu','jump','call','return','if','elif','else','python','image','define','default','label','transform','screen','style','init','translate','old','new'}
+                      say=[c for c in comments if (re.match(r'^"',c) or c.startswith('extend ') or (re.match(r'^(\w+) "',c) and c.split(' ')[0] not in KW))]
+                      digest_lines=say if say else comments
+                      md5=hashlib.md5()
+                      for c in digest_lines: md5.update((c+"\r\n").encode('utf-8'))
+                      digest=md5.hexdigest()[:8]
+                      mm=idre.match(oldid)
+                      label=mm.group(1) if mm else oldid
+                      base=f"{label}_{digest}"
+                      n=counters.get(base,0); counters[base]=n+1
+                      newid=base if n==0 else f"{base}_{n}"
+                      if newid!=oldid: changed+=1
+                      out.append(f"translate {langname} {newid}:")
+                      out.extend(block); i=j
+                  if changed:
+                      open(path,'w',encoding='utf-8').write("\n".join(out)+"\n")
+                  print(lang, os.path.relpath(path,root), changed)
+          PYEOF
+          # La variante gui "small" (teléfono) es para la GUI por defecto
+          # y rompe esta GUI personalizada (opciones y diálogo recortados).
+          # Ren'Py sigue escalando solo 1920x1080 con barras laterales.
+          sed -i 's/^    def small():/    def small_disabled():/' android-project/game/gui.rpy
+          find android-project/game/tl -name '*.rpyc' -delete
+          rm -f android-project/game/gui.rpyc
+
       - name: Generate Android icons and presplash from the game icon
         run: |
           python3 -m pip install --quiet pillow
@@ -119,6 +175,9 @@ jobs:
             key.store.password=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
             key.alias.password=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
             key.store=${{ github.workspace }}/android.keystore
+
+      - name: Compile scripts
+        run: ~/.renpy_exec/renpy.sh android-project compile
 
       - name: Build APK
         uses: Ayowel/renpy-setup-action@v3
