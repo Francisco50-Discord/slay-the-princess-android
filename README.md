@@ -30,7 +30,7 @@ Al instalar, Android puede pedirte permitir la instalación desde el navegador. 
 
 ## Sobre el port
 
-El juego original de PC pesa más de 6 GB, por encima de lo que Android admite en un APK. Para adaptarlo sin recortar contenido:
+El juego original de PC pesa más de 11 GB, por encima de lo que Android admite en un APK. Para adaptarlo sin recortar contenido:
 
 - El audio se convirtió de FLAC a **Opus**
 - Las imágenes se convirtieron a **AVIF** conservando la transparencia
