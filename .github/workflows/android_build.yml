@@ -58,6 +58,8 @@ jobs:
           # El zip es anterior a la configuración Android: se sobrepone
           # la del repo en la raíz del proyecto.
           cp .android.json android-project/.android.json
+          printf '\ndefine config.defer_tl_scripts = True\n' >> android-project/game/options.rpy
+          rm -f android-project/game/options.rpyc
           ls -la android-project/
 
       - name: Generate Android icons and presplash from the game icon
@@ -95,14 +97,14 @@ jobs:
           PY
           ls -lh android-project/android-icon_*.png android-project/android-presplash.jpg
 
-      - name: Create keystore
+      - name: Download signing keystore from apk-build-8
         env:
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          keytool -genkeypair -keystore android.keystore -alias android \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" \
-            -dname "CN=Pankugames, O=Pankugames, C=MX"
+          gh release download apk-build-8 \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern 'android.keystore' \
+            --dir .
           ls -lh android.keystore
 
       - name: Install Ren'Py with Android support
@@ -136,7 +138,5 @@ jobs:
         with:
           tag_name: apk-build-${{ github.run_number }}
           name: Slay the Princess APK (build ${{ github.run_number }})
-          files: |
-            target/*.apk
-            android.keystore
+          files: target/*.apk
           fail_on_unmatched_files: true
