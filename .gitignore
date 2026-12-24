@@ -1,0 +1,17 @@
+# Firma y secretos: NUNCA subir al repo (van como secrets de GitHub)
+*.keystore
+android.keystore
+bundle.keystore
+keystore-base64.txt
+SECRETS.txt
+
+# El juego viaja como asset de Release, no dentro del repo
+*.zip
+android-project/
+
+# Salidas y estado local
+target/
+game/cache/
+game/saves/
+log.txt
+__pycache__/
