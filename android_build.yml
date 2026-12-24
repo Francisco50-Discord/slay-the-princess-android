@@ -1,0 +1,124 @@
+name: Build android distribution
+
+# Compila el APK en GitHub Actions. El juego NO vive en el repo:
+# se descarga desde el asset de la release con tag "proyecto"
+# (Slay-the-Princess-proyecto-android.zip) y se compila en el runner.
+# Requisitos previos (ver README):
+#   - Release "proyecto" con el zip como asset.
+#   - Secrets: ANDROID_KEYSTORE, ANDROID_KEYSTORE_PASSWORD,
+#     ANDROID_ALIAS_PASSWORD.
+
+on:
+  workflow_dispatch:
+
+env:
+  # Required because GitHub-hosted runners provide an incompatible NDK
+  ANDROID_NDK_HOME: ""
+
+permissions:
+  contents: write
+
+jobs:
+  android_build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Download project zip from release "proyecto"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download proyecto \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern 'Slay-the-Princess-proyecto-android.zip' \
+            --dir .
+          ls -lh Slay-the-Princess-proyecto-android.zip
+
+      - name: Unzip project and overlay Android configuration
+        run: |
+          unzip -q Slay-the-Princess-proyecto-android.zip
+          test -d android-project/game
+          # El zip es anterior a la configuración Android: se sobrepone
+          # la del repo en la raíz del proyecto.
+          cp .android.json android-project/.android.json
+          ls -la android-project/
+
+      - name: Generate Android icons and presplash from the game icon
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          from PIL import Image
+
+          icon = Image.open("android-project/game/gui/window_icon.png").convert("RGBA")
+
+          # Icono adaptativo RAPT: fondo blanco 432x432 y primer plano
+          # con el icono del juego centrado.
+          background = Image.new("RGBA", (432, 432), (255, 255, 255, 255))
+          background.save("android-project/android-icon_background.png")
+
+          foreground = Image.new("RGBA", (432, 432), (0, 0, 0, 0))
+          scaled = icon.copy()
+          scaled.thumbnail((432, 432), Image.LANCZOS)
+          foreground.alpha_composite(
+              scaled, ((432 - scaled.width) // 2, (432 - scaled.height) // 2)
+          )
+          foreground.save("android-project/android-icon_foreground.png")
+
+          # Presplash 1920x1080: icono centrado sobre fondo blanco.
+          presplash = Image.new("RGB", (1920, 1080), (255, 255, 255))
+          scaled = icon.copy()
+          scaled.thumbnail((1080, 1080), Image.LANCZOS)
+          presplash.paste(
+              scaled,
+              ((1920 - scaled.width) // 2, (1080 - scaled.height) // 2),
+              scaled,
+          )
+          presplash.save("android-project/android-presplash.jpg", quality=90)
+          print("iconos y presplash generados")
+          PY
+          ls -lh android-project/android-icon_*.png android-project/android-presplash.jpg
+
+      - name: Create keystore
+        run: base64 -d <<<"$ANDROID_KEYSTORE" >android.keystore
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+
+      - name: Install Ren'Py with Android support
+        uses: Ayowel/renpy-setup-action@v3
+        with:
+          action: install
+          version: '8.6.2'
+          dlc: rapt
+          android_sdk: true
+          android_properties: |
+            key.alias=android
+            key.store.password=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+            key.alias.password=${{ secrets.ANDROID_ALIAS_PASSWORD }}
+            key.store=${{ github.workspace }}/android.keystore
+
+      - name: Build APK
+        uses: Ayowel/renpy-setup-action@v3
+        with:
+          action: android_build
+          game: android-project
+          build_type: apk
+          out_dir: target
+
+      - name: Show built files
+        run: ls -lh target/
+
+      # The APK (~1.6 GB) exceeds the free Actions artifact storage (500 MB),
+      # so publish it as a Release asset instead (up to 2 GB per file).
+      - name: Publish APK as release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-build-${{ github.run_number }}
+          name: Slay the Princess APK (build ${{ github.run_number }})
+          files: target/*.apk
+          fail_on_unmatched_files: true
