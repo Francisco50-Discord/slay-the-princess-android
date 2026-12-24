@@ -14,6 +14,8 @@ on:
 env:
   # Required because GitHub-hosted runners provide an incompatible NDK
   ANDROID_NDK_HOME: ""
+  SDL_VIDEODRIVER: dummy
+  SDL_AUDIODRIVER: dummy
 
 permissions:
   contents: write
