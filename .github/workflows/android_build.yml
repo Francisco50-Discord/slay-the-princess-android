@@ -32,6 +32,14 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost \
+            "$AGENT_TOOLSDIRECTORY" 2>/dev/null || true
+          df -h /
+
       - name: Download project zip from release "proyecto"
         env:
           GH_TOKEN: ${{ github.token }}
@@ -45,6 +53,7 @@ jobs:
       - name: Unzip project and overlay Android configuration
         run: |
           unzip -q Slay-the-Princess-proyecto-android.zip
+          rm Slay-the-Princess-proyecto-android.zip
           test -d android-project/game
           # El zip es anterior a la configuración Android: se sobrepone
           # la del repo en la raíz del proyecto.
